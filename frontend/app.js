@@ -453,26 +453,32 @@ function renderKnowledgeGraph(kg) {
     const p1 = pos[e.source];
     const p2 = pos[e.target];
     if (!p1 || !p2) return;
+    const isCooccur = e.relation === "mentions";
     const line = document.createElementNS(ns, "line");
     line.setAttribute("x1", p1.x);
     line.setAttribute("y1", p1.y);
     line.setAttribute("x2", p2.x);
     line.setAttribute("y2", p2.y);
-    line.setAttribute("stroke", "rgba(56, 189, 248, 0.38)");
-    line.setAttribute("stroke-width", "1.6");
+    line.setAttribute("stroke", isCooccur ? "rgba(148, 163, 184, 0.20)" : "rgba(56, 189, 248, 0.52)");
+    line.setAttribute("stroke-width", isCooccur ? "1" : "1.8");
+    if (isCooccur) {
+      line.setAttribute("stroke-dasharray", "4 4");
+    }
     const title = document.createElementNS(ns, "title");
     title.textContent = `${e.source} —[${e.relation}]→ ${e.target}`;
     line.appendChild(title);
     edgeGroup.appendChild(line);
 
-    const lbl = document.createElementNS(ns, "text");
-    lbl.setAttribute("x", (p1.x + p2.x) / 2);
-    lbl.setAttribute("y", (p1.y + p2.y) / 2 - 4);
-    lbl.setAttribute("fill", "#94a3b8");
-    lbl.setAttribute("font-size", "9.5");
-    lbl.setAttribute("text-anchor", "middle");
-    lbl.textContent = String(e.relation).slice(0, 18);
-    edgeGroup.appendChild(lbl);
+    if (!isCooccur) {
+      const lbl = document.createElementNS(ns, "text");
+      lbl.setAttribute("x", (p1.x + p2.x) / 2);
+      lbl.setAttribute("y", (p1.y + p2.y) / 2 - 4);
+      lbl.setAttribute("fill", "#94a3b8");
+      lbl.setAttribute("font-size", "9.5");
+      lbl.setAttribute("text-anchor", "middle");
+      lbl.textContent = String(e.relation).slice(0, 18);
+      edgeGroup.appendChild(lbl);
+    }
   });
 
   const palette = {

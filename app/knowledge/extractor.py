@@ -157,7 +157,20 @@ class StreamingKnowledgeExtractor:
             return "LOC"
         if ent.isupper() and 2 <= len(ent) <= 10:
             return "ACRONYM"
-        if len(ent.split()) >= 2:
+        parts = ent.split()
+        non_person_nouns = {
+            "hub", "sea", "grid", "energy", "net", "lab", "labs", "ai", "cloud", "system", "network",
+            "protocol", "center", "centre", "fund", "trust", "bank", "group", "council", "board",
+            "market", "index", "city", "county", "valley", "initiative", "consortium", "park",
+            "river", "port", "station", "plant", "project", "program", "engine", "model", "aiims",
+        }
+        if (
+            len(parts) == 2
+            and all(p.isalpha() and p[0].isupper() and p[1:].islower() for p in parts)
+            and parts[-1].lower() not in non_person_nouns
+        ):
+            return "PERSON"
+        if len(parts) >= 2:
             return "ORG"
         return "PROPN"
 
@@ -165,6 +178,11 @@ class StreamingKnowledgeExtractor:
     def _clean_span(span: str) -> str:
         span = re.sub(r"\s+", " ", span).strip(" ,.;:()[]{}\"'")
         span = re.sub(r"^(?:the|a|an|this|that|these|those|such)\s+", "", span, flags=re.IGNORECASE)
+        span = re.sub(
+            r"^(?:[A-Z][A-Za-z]+-(?:based|led|backed|funded|owned|headquartered))\s+",
+            "",
+            span,
+        )
         return span.strip()
 
     @staticmethod
@@ -212,6 +230,9 @@ class StreamingKnowledgeExtractor:
                 self._entity_counts[(ent, "CONCEPT")] += weight
 
         for m in MULTI_CAP_ENTITY_RE.findall(text):
+            mod_m = re.match(r"^([A-Z][A-Za-z]+)-(?:based|led|backed|funded|owned|headquartered)\s+(.+)$", m)
+            if mod_m:
+                self._entity_counts[(mod_m.group(1), "LOC")] += weight
             ent = self._clean_span(m)
             toks_low = [t.lower() for t in ent.split()]
             if any(t in MONTH_NAMES for t in toks_low):
@@ -222,6 +243,11 @@ class StreamingKnowledgeExtractor:
         for m in SINGLE_CAP_RE.findall(text):
             ent = self._clean_span(m)
             el = ent.lower()
+            if re.search(r"-(?:based|led|backed|funded|owned|headquartered)$", el):
+                loc = ent.split("-", 1)[0]
+                if len(loc) >= 3:
+                    self._entity_counts[(loc, "LOC")] += weight
+                continue
             if (
                 3 <= len(ent) <= 35
                 and el not in STOPWORDS
@@ -317,6 +343,16 @@ class StreamingKnowledgeExtractor:
             (ent, etype, cnt)
             for ent, etype, cnt in merged_entities.values()
             if not (len(ent.split()) == 1 and etype in ("PROPN", "ORG", "LOC") and ent.lower() in multi_word_tokens)
+            and not (
+                etype == "PERSON"
+                and not any(ent.lower().startswith(t) for t in PERSON_TITLES)
+                and any(
+                    o_type == "PERSON"
+                    and o_ent.lower() != ent.lower()
+                    and ent.lower() in o_ent.lower()
+                    for o_ent, o_type, _ in merged_entities.values()
+                )
+            )
         ]
         top_entities = sorted(filtered_entities, key=lambda x: (-x[2], -len(x[0])))[: self.max_entities]
         entities_out = [
