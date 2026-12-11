@@ -43,3 +43,4 @@ When online, the first neural summarization request automatically caches `sshlei
 ```bash
 /Users/username/Desktop/p/.venv/bin/python3 -m pytest -v -s /Users/username/Desktop/p/tests/test_satn_system.py
 ```
+##REMBER TO RUN USE THE run_server.py AND FOR TESTING USE test_satn_system.py
