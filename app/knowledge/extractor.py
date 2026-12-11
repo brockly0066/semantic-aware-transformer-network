@@ -64,7 +64,10 @@ RELATION_RE = re.compile(
     r"(?:have\s+|has\s+|had\s+|successfully\s+|repeatedly\s+|also\s+)?"
     r"(?P<rel>"
     r"is\s+(?:a|an|the)\s+[a-z\-]+(?:\s+[a-z\-]+){0,2}|"
-    r"partnered\s+with|collaborated\s+with|upgraded|completed|accelerating|stabilize|expand|allocate|reached|exceeded|surpassed|installed|allocated|expanded|connected|recorded|reported|invested|supplied|delivered|stabilized|funded|operated|"
+    r"announced\s+plans\s+to\s+(?:coordinate\s+with|build|deploy|expand|upgrade|fund|launch|develop)|"
+    r"plans\s+to\s+(?:coordinate\s+with|build|deploy|expand|upgrade|fund|launch|develop)|"
+    r"agreed\s+to\s+(?:coordinate\s+with|build|deploy|expand|upgrade|fund|launch|develop)|"
+    r"partnered\s+with|collaborated\s+with|upgraded|completed|accelerating|reached|exceeded|surpassed|installed|allocated|expanded|connected|recorded|reported|invested|supplied|delivered|stabilized|funded|operated|"
     r"launched|piloted\s+by|deployed|introduced|created|developed|built|transformed|demonstrated|sustained|"
     r"detected|detects?|contained|contain|boosting|reducing|producing|equipped\s+with|"
     r"proposes?|uses?|ingests?|employs?|utilizes?|integrates?|combines?|enhances?|improves?|"
@@ -148,6 +151,8 @@ class StreamingKnowledgeExtractor:
         self._triple_evidence: dict[tuple[str, str, str], str] = {}
         self._concept_counts: Counter[tuple[str, str]] = Counter()
         self._qa_passages: list[dict[str, str]] = []
+        self._last_org: str = ""
+        self._last_person: str = ""
         self._cap_entity_budget = 6000
         self._cap_phrase_budget = 6000
         self._cap_triple_budget = 4000
@@ -288,7 +293,9 @@ class StreamingKnowledgeExtractor:
                 if term in low_text:
                     self._concept_counts[(term, domain)] += weight
 
-        # 4. Semantic Relationship Triples
+        # 4. Semantic Relationship Triples (with lightweight ORG/PERSON coreference & infinitive guard)
+        org_anaphors = frozenset({"company", "firm", "organization", "organisation", "startup", "vendor", "institution", "agency"})
+        person_anaphors = frozenset({"she", "he", "researcher", "author"})
         for sent in split_sentences(text):
             for clause in re.split(
                 r";\s*|,\s+(?=(?:which|who|where|while|although|though|whereas|but|so|then|however|meanwhile)\b)",
@@ -296,6 +303,11 @@ class StreamingKnowledgeExtractor:
                 flags=re.IGNORECASE,
             ):
                 for match in RELATION_RE.finditer(clause):
+                    # Skip infinitive verb complements ("to allocate ...") so intent stays anchored on finite verbs
+                    prefix_before_rel = clause[: match.start("rel")].lower()
+                    if re.search(r"\bto\s+$", prefix_before_rel):
+                        continue
+
                     subj = self._clean_span(match.group("subj"))
                     subj = re.sub(
                         r"\s+(?:to|in|on|for|with|and|by|of|from|a|an|the|is|are|was|were|will|recently|currently)\s*$",
@@ -304,8 +316,16 @@ class StreamingKnowledgeExtractor:
                         flags=re.IGNORECASE,
                     ).strip()
                     rel = re.sub(r"\s+", "_", match.group("rel").strip().lower())
+                    if subj.lower().endswith(" announced") and rel.startswith("plans_to_"):
+                        subj = subj[: -len(" announced")].strip()
+                        rel = f"announced_{rel}"
                     obj = self._clean_span(match.group("obj"))
                     obj = re.sub(r"\s+(?:to|and|with|while|when|as)$", "", obj, flags=re.IGNORECASE).strip()
+                    if subj.lower() in org_anaphors and self._last_org:
+                        subj = self._last_org
+                        obj = re.sub(r"\bits\s+", "", obj, flags=re.IGNORECASE).strip()
+                    elif subj.lower() in person_anaphors and self._last_person:
+                        subj = self._last_person
                     if re.search(r"\b(?:reached|installed|allocated|built|deployed)\b", subj, flags=re.IGNORECASE):
                         continue
                     if (
@@ -321,6 +341,17 @@ class StreamingKnowledgeExtractor:
                         self._triple_counts[key] += weight
                         if key not in self._triple_evidence:
                             self._triple_evidence[key] = sent[:220]
+
+            # Update sentence-level coreference antecedents after processing sentence triples
+            for m_ent in MULTI_CAP_ENTITY_RE.findall(sent):
+                cleaned_ent = self._clean_span(m_ent)
+                if any(t in MONTH_NAMES or t in DAY_NAMES for t in cleaned_ent.lower().split()):
+                    continue
+                etype = self._classify_entity(cleaned_ent)
+                if etype == "ORG":
+                    self._last_org = cleaned_ent
+                elif etype == "PERSON":
+                    self._last_person = cleaned_ent
 
         self._prune_counters_if_needed()
 
