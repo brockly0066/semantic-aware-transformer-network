@@ -122,7 +122,7 @@
         <button class="result-tab active" data-result-tab="summary">Summary &amp; Fact Grounding</button>
         <button class="result-tab" data-result-tab="knowledge">Knowledge Graph &amp; Triples</button>
         <button class="result-tab" data-result-tab="qa">QA &amp; Retrieval</button>
-        <button class="result-tab" data-result-tab="benchmark">Benchmarks (ROUGE / BERTScore)</button>
+        <button class="result-tab" data-result-tab="benchmark">Benchmarks (ROUGE &amp; Sem Sim)</button>
       </div>
 
       <!-- Tab 1: Summary & Fact Verification -->
@@ -233,7 +233,7 @@
                   <th>Model</th>
                   <th>ROUGE-1</th>
                   <th>ROUGE-L</th>
-                  <th>BERTScore / Sem</th>
+                  <th>Sem Overlap (Cosine)</th>
                   <th>Fact Consistency</th>
                 </tr>
               </thead>
@@ -242,6 +242,9 @@
               </tbody>
             </table>
           </div>
+          <p class="hint" style="margin-top: 10px;">
+            Methodology: Pre-computed across 30 held-out Hugging Face test samples (10 per dataset). For single-sentence Gigaword leads, baselines compare Lead-14-words vs. Top-12 TF-IDF keyword tokens; Sem Overlap (Cosine) measures 1–2 n-gram L2 semantic cosine similarity; Fact Consistency tracks token-level claim grounding.
+          </p>
         </div>
       </div>
     </section>

@@ -395,15 +395,24 @@ class AbstractiveSummarizerEngine:
         if not cleaned:
             return ""
         word_count = len(cleaned.split())
-        if word_count <= max(30, min(target_min_words, 45)):
+        # Only return text as-is when it is too short to compress at all (a few words).
+        # Previously anything <=45 words was returned verbatim, giving 100% copy overlap.
+        if word_count < 12:
             return cleaned
+        is_short_input = word_count <= 60
 
         if self.ensure_decoder_loaded(use_neural_decoder=use_neural_decoder, model_name=model_name):
             try:
-                # Dynamic token budget scaling (~32-45% of input words in BPE tokens) for multi-paragraph coverage
-                scaled_min = max(target_min_words, int(word_count * 0.34))
-                min_toks = max(24, min(scaled_min, int(word_count * 0.72)))
-                max_toks = max(min_toks + 36, min(max(target_max_words + 40, int(word_count * 0.65)), int(word_count * 1.15)))
+                if is_short_input:
+                    # Headline-style compression: output clearly shorter than the input
+                    min_toks = max(6, int(word_count * 0.25))
+                    max_toks = max(min_toks + 8, int(word_count * 0.65))
+                    num_beams = max(num_beams, 4)
+                else:
+                    # Dynamic token budget scaling (~32-45% of input words in BPE tokens) for multi-paragraph coverage
+                    scaled_min = max(target_min_words, int(word_count * 0.34))
+                    min_toks = max(24, min(scaled_min, int(word_count * 0.72)))
+                    max_toks = max(min_toks + 36, min(max(target_max_words + 40, int(word_count * 0.65)), int(word_count * 1.15)))
                 return self._generate_with_transformer(
                     cleaned,
                     min_len=min_toks,
@@ -538,7 +547,15 @@ class AbstractiveSummarizerEngine:
 
     @torch.no_grad()
     def _generate_with_transformer(
-        self, text: str, min_len: int, max_len: int, num_beams: int = 4, text_type: str = "article"
+        self,
+        text: str,
+        min_len: int,
+        max_len: int,
+        num_beams: int = 4,
+        text_type: str = "article",
+        length_penalty: float = 1.2,
+        no_repeat_ngram_size: int = 4,
+        encoder_no_repeat_ngram_size: int = 6,
     ) -> str:
         assert self._tokenizer is not None and self._seq2seq is not None
         model_device = next(self._seq2seq.parameters()).device
@@ -564,9 +581,9 @@ class AbstractiveSummarizerEngine:
             min_length=min_len,
             max_length=max_len,
             num_beams=num_beams,
-            length_penalty=1.2,
-            no_repeat_ngram_size=4,
-            encoder_no_repeat_ngram_size=6,
+            length_penalty=length_penalty,
+            no_repeat_ngram_size=no_repeat_ngram_size,
+            encoder_no_repeat_ngram_size=encoder_no_repeat_ngram_size,
             repetition_penalty=1.18,
             early_stopping=True,
         )
