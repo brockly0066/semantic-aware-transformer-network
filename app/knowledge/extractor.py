@@ -16,6 +16,13 @@ MONTH_NAMES = frozenset(
         "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
     }
 )
+DAY_NAMES = frozenset({"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"})
+GENERIC_CAP_STOP = frozenset(
+    {
+        "utility-scale", "storage", "regional", "meanwhile", "however", "despite",
+        "therefore", "furthermore", "moreover", "between", "recently", "berlin",
+    }
+)
 TITLE_PREFIX_RE = r"(?:(?:Dr|Prof|Mr|Mrs|Ms)\.\s+)?"
 
 # Entity extraction patterns (preserving hyphenated compound modifiers & multi-word PROPN spans)
@@ -25,7 +32,7 @@ HYPHEN_COMPOUND_RE = re.compile(
 MULTI_CAP_ENTITY_RE = re.compile(
     rf"\b{TITLE_PREFIX_RE}[A-Z][A-Za-z0-9'-]+(?:\s+(?:(?:of|for|the)\s+)?[A-Z][A-Za-z0-9'-]+){{1,4}}\b"
 )
-SINGLE_CAP_RE = re.compile(r"(?<!^)(?<![.!?]\s)\b[A-Z][A-Za-z0-9-]{2,}\b")
+SINGLE_CAP_RE = re.compile(r"(?<!^)(?<![.!?—–]\s)(?<!\")\b[A-Z][A-Za-z0-9-]{2,}\b")
 ACRONYM_RE = re.compile(r"\b[A-Z]{2,10}(?:-\d+)?\b")
 MONEY_PCT_RE = re.compile(
     r"(?:\$|€|£|USD\s?)\d[\d,.]*(?:\s?(?:million|billion|thousand|M|B|K))?|\b\d+(?:\.\d+)?(?:\s?%| percent)\b",
@@ -38,6 +45,7 @@ METRIC_SPAN_RE = re.compile(
 YEAR_DATE_RE = re.compile(
     r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|"
     r"Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+\d{4}\b|"
+    r"\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b|"
     r"\bQ[1-4]\s+(?:19|20)\d{2}\b|"
     r"\b(?:19|20)\d{2}\b"
 )
@@ -45,7 +53,7 @@ YEAR_DATE_RE = re.compile(
 # Syntactic SVO & relation patterns anchored on finite verbs (avoiding prenominal adjectives)
 RELATION_RE = re.compile(
     r"(?P<subj>\b(?:"
-    r"(?:[A-Z][A-Za-z0-9\-]+(?:\s+[a-z\-]+){0,3}\s+(?:across|in|of|for|at)\s+(?:the\s+)?[A-Z][A-Za-z0-9\-]+(?:\s+(?:and|&)\s+(?:the\s+)?[A-Z][A-Za-z0-9\-]+){0,2})|"
+    r"(?:[A-Z][A-Za-z0-9\-]+(?:\s+[a-z\-]+){0,3}\s+(?:across|in|of|for|at)\s+(?:the\s+)?[A-Z][A-Za-z0-9\-]+(?:\s*,?\s*(?:and\s+|&\s+)?(?:the\s+)?[A-Z][A-Za-z0-9\-]+){0,3})|"
     r"(?:(?:Dr|Prof|Mr|Mrs|Ms)\.\s+)?(?:[A-Z][A-Za-z0-9\-]+\s+){1,3}(?:at|in|of|from)\s+(?:the\s+)?(?:[A-Z][A-Za-z0-9\-]+\s*){1,4}|"
     r"(?:[A-Z][a-z\-]+\s+){1,3}(?:installations?|facilities|plants?|stations?|grids?|turbines?|batter(?:y|ies)|sensors?|protocols?|projects?|initiatives?)|"
     r"(?:[a-z]+\s+){0,2}(?:researchers|planners|agencies|engineers|clinicians|auditors)\s+(?:in|across|at)\s+(?:the\s+)?[A-Z][A-Za-z0-9\-]+|"
@@ -56,7 +64,7 @@ RELATION_RE = re.compile(
     r"(?:have\s+|has\s+|had\s+|successfully\s+|repeatedly\s+|also\s+)?"
     r"(?P<rel>"
     r"is\s+(?:a|an|the)\s+[a-z\-]+(?:\s+[a-z\-]+){0,2}|"
-    r"partnered\s+with|collaborated\s+with|upgraded|reached|exceeded|surpassed|installed|allocated|expanded|connected|recorded|reported|invested|supplied|delivered|stabilized|funded|operated|"
+    r"partnered\s+with|collaborated\s+with|upgraded|completed|accelerating|stabilize|expand|allocate|reached|exceeded|surpassed|installed|allocated|expanded|connected|recorded|reported|invested|supplied|delivered|stabilized|funded|operated|"
     r"launched|piloted\s+by|deployed|introduced|created|developed|built|transformed|demonstrated|sustained|"
     r"detected|detects?|contained|contain|boosting|reducing|producing|equipped\s+with|"
     r"proposes?|uses?|ingests?|employs?|utilizes?|integrates?|combines?|enhances?|improves?|"
@@ -105,8 +113,8 @@ DOMAIN_CONCEPTS: dict[str, set[str]] = {
     },
 }
 
-ORG_HINTS = ("university", "institute", "inc", "corp", "ltd", "llc", "lab", "department", "ministry", "bank", "agency", "association", "hospital", "foundation", "initiative", "consortium", "energy", "grid", "aiims", "iit")
-LOC_HINTS = ("city", "state", "india", "usa", "united states", "europe", "london", "tirupati", "new york", "california", "asia", "china", "uk", "rotterdam", "zurich", "mediterranean", "germany", "netherlands")
+ORG_HINTS = ("university", "institute", "inc", "corp", "ltd", "llc", "lab", "department", "ministry", "bank", "agency", "association", "hospital", "foundation", "initiative", "consortium", "energy", "grid", "commission", "parliament", "union", "federation", "committee", "regulator", "alliance", "authority", "council", "aiims", "iit")
+LOC_HINTS = ("city", "state", "india", "usa", "united states", "europe", "london", "tirupati", "new york", "california", "asia", "china", "uk", "rotterdam", "zurich", "mediterranean", "germany", "netherlands", "spain", "berlin")
 PERSON_TITLES = ("dr.", "prof.", "mr.", "mrs.", "ms.")
 
 
@@ -149,7 +157,7 @@ class StreamingKnowledgeExtractor:
         low = ent.lower()
         if any(low.startswith(t) for t in PERSON_TITLES):
             return "PERSON"
-        if low in MONTH_NAMES:
+        if low in MONTH_NAMES or low in DAY_NAMES:
             return "DATE"
         if any(h in low for h in ORG_HINTS):
             return "ORG"
@@ -253,6 +261,8 @@ class StreamingKnowledgeExtractor:
                 and el not in STOPWORDS
                 and el not in VERB_BLOCKLIST
                 and el not in MONTH_NAMES
+                and el not in DAY_NAMES
+                and el not in GENERIC_CAP_STOP
                 and not ent.startswith("Earth-")
             ):
                 self._entity_counts[(ent, self._classify_entity(ent))] += weight
@@ -280,11 +290,15 @@ class StreamingKnowledgeExtractor:
 
         # 4. Semantic Relationship Triples
         for sent in split_sentences(text):
-            for clause in re.split(r"[,;]\s*", sent):
+            for clause in re.split(
+                r";\s*|,\s+(?=(?:which|who|where|while|although|though|whereas|but|so|then|however|meanwhile)\b)",
+                sent,
+                flags=re.IGNORECASE,
+            ):
                 for match in RELATION_RE.finditer(clause):
                     subj = self._clean_span(match.group("subj"))
                     subj = re.sub(
-                        r"\s+(?:to|in|on|for|with|and|by|of|from|a|an|the)\s*$",
+                        r"\s+(?:to|in|on|for|with|and|by|of|from|a|an|the|is|are|was|were|will|recently|currently)\s*$",
                         "",
                         subj,
                         flags=re.IGNORECASE,
@@ -295,8 +309,8 @@ class StreamingKnowledgeExtractor:
                     if re.search(r"\b(?:reached|installed|allocated|built|deployed)\b", subj, flags=re.IGNORECASE):
                         continue
                     if (
-                        2 <= len(subj) <= 75
-                        and 2 <= len(obj) <= 75
+                        2 <= len(subj) <= 110
+                        and 2 <= len(obj) <= 110
                         and subj.lower() != obj.lower()
                         and subj.lower() not in STOPWORDS
                         and subj.lower() not in VERB_BLOCKLIST
