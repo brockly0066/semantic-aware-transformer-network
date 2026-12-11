@@ -26,10 +26,10 @@ Grounded in the SATN project abstract and reference papers:
 5. **Evaluation & Benchmarks (`app/evaluation/`)**
    - Computes **ROUGE-1**, **ROUGE-2**, **ROUGE-L**, **Precision**, **Recall**, **F1-score**, and **BERTScore / Semantic Overlap** across Lead-2, TF-IDF, and SATN.
 
-## Running the Web App (No Streamlit)
+## Running the Web App
 
 ```bash
-/Users/ysreevardhanreddy/Desktop/p/.venv/bin/python3 /Users/ysreevardhanreddy/Desktop/p/run_server.py
+/Users/username/Desktop/p/.venv/bin/python3 /Users/username/Desktop/p/run_server.py
 ```
 
 Then open **http://127.0.0.1:8088** in your browser (override port with `SATN_PORT`).
@@ -41,5 +41,5 @@ When online, the first neural summarization request automatically caches `sshlei
 ## Running Tests (Including 205 MB Streaming Benchmark)
 
 ```bash
-/Users/ysreevardhanreddy/Desktop/p/.venv/bin/python3 -m pytest -v -s /Users/ysreevardhanreddy/Desktop/p/tests/test_satn_system.py
+/Users/username/Desktop/p/.venv/bin/python3 -m pytest -v -s /Users/username/Desktop/p/tests/test_satn_system.py
 ```
