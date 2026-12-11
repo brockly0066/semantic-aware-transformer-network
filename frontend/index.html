@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SATN Studio — Semantic-Aware Summarization &amp; Knowledge Extraction</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="bg-orb orb-1"></div>
+  <div class="bg-orb orb-2"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-mark">S</div>
+      <div>
+        <h1>SATN Studio</h1>
+        <p class="subtitle">Semantic-Aware Transformer Network &bull; Abstractive Summarization &amp; Automated Knowledge Extraction</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Workspace: Input & Controls -->
+    <section class="panel input-panel">
+      <div class="mode-tabs">
+        <button class="mode-tab active" data-input-tab="text">Text / Articles / Paragraphs</button>
+        <button class="mode-tab" data-input-tab="file">Upload File (Up to 512 MB)</button>
+      </div>
+
+      <div id="textInputPane" class="input-pane active">
+        <div class="preset-bar">
+          <span class="preset-label">Quick Samples:</span>
+          <button class="chip-btn" data-preset="article">News Article</button>
+          <button class="chip-btn" data-preset="paragraph">Normal Paragraph</button>
+          <button class="chip-btn" data-preset="scientific">Scientific Abstract</button>
+          <button class="chip-btn" data-preset="clinical">Clinical Note</button>
+        </div>
+        <textarea
+          id="rawTextInput"
+          placeholder="Paste any paragraph, news article, scientific paper, legal contract, clinical note, or structured report here..."
+        ></textarea>
+        <div class="char-counter" id="charCounter">0 chars &bull; 0 words</div>
+      </div>
+
+      <div id="fileInputPane" class="input-pane">
+        <label class="dropzone" id="dropzone">
+          <input
+            type="file"
+            id="fileInput"
+            accept=".txt,.md,.rst,.log,.pdf,.docx,.html,.htm,.xml,.csv,.tsv,.json,.jsonl"
+          />
+          <div class="drop-icon">&#128196;</div>
+          <div class="drop-title">Drop a document here or click to browse</div>
+          <div class="drop-sub">
+            Supports PDF, DOCX, TXT, MD, HTML, XML, CSV, TSV, JSON, JSONL &bull; Streaming ingestion tested &ge; 200 MB
+          </div>
+          <div class="selected-file" id="selectedFileBadge">No file selected</div>
+        </label>
+      </div>
+
+      <div class="controls-grid" style="margin-bottom: 16px;">
+        <div class="control-group">
+          <label for="lengthSelect">Summary Length</label>
+          <select id="lengthSelect">
+            <option value="short">Short (Concise)</option>
+            <option value="medium" selected>Medium (Balanced)</option>
+            <option value="detailed">Detailed (Comprehensive)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="focusQuery">Optional Focus / Topic Query</label>
+          <input type="text" id="focusQuery" placeholder="e.g. quantum encryption, clinical dosage..." />
+        </div>
+      </div>
+
+      <button id="runBtn" class="primary-btn">Run SATN Summarization &amp; Knowledge Extraction</button>
+
+      <div class="progress-card hidden" id="progressCard">
+        <div class="progress-head">
+          <span id="progressStage">Initializing...</span>
+          <span id="progressPercent">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-msg" id="progressMessage">Preparing streaming pipeline...</div>
+      </div>
+    </section>
+
+    <!-- Right Workspace: Results -->
+    <section class="panel output-panel">
+      <div class="metrics-strip" id="metricsStrip">
+        <div class="metric-box">
+          <span class="m-label">Detected Type</span>
+          <span class="m-val" id="mType">—</span>
+        </div>
+        <div class="metric-box">
+          <span class="m-label">Input Size</span>
+          <span class="m-val" id="mSize">—</span>
+        </div>
+        <div class="metric-box">
+          <span class="m-label">Segments / Clusters</span>
+          <span class="m-val" id="mClusters">—</span>
+        </div>
+        <div class="metric-box">
+          <span class="m-label">Fact Consistency</span>
+          <span class="m-val" id="mFact">—</span>
+        </div>
+        <div class="metric-box">
+          <span class="m-label">Compression</span>
+          <span class="m-val" id="mComp">—</span>
+        </div>
+        <div class="metric-box">
+          <span class="m-label">Latency</span>
+          <span class="m-val" id="mTime">—</span>
+        </div>
+      </div>
+
+      <div class="result-tabs">
+        <button class="result-tab active" data-result-tab="summary">Summary &amp; Fact Grounding</button>
+        <button class="result-tab" data-result-tab="knowledge">Knowledge Graph &amp; Triples</button>
+        <button class="result-tab" data-result-tab="qa">QA &amp; Retrieval</button>
+        <button class="result-tab" data-result-tab="benchmark">Benchmarks (ROUGE / BERTScore)</button>
+      </div>
+
+      <!-- Tab 1: Summary & Fact Verification -->
+      <div id="tabSummary" class="result-pane active">
+        <div class="card">
+          <div class="card-header">
+            <h2>Abstractive Summary</h2>
+            <div class="header-actions">
+              <span class="badge" id="backendBadge">SATN + BART-Large-CNN</span>
+              <button class="mini-btn" id="copySummaryBtn">Copy Summary</button>
+              <button class="mini-btn" id="downloadJsonBtn">Export JSON</button>
+            </div>
+          </div>
+          <div class="summary-body" id="summaryText">
+            Submit any paragraph, article, or file (up to 512 MB) to generate a semantic-aware summary and structured knowledge output.
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3>Token-Level Fact Consistency Claims</h3>
+            <div id="factClaimsList" class="scroll-list empty-note">Run summarization to inspect claim-to-evidence grounding.</div>
+          </div>
+          <div class="card">
+            <h3>Top Semantic Cluster Highlights</h3>
+            <div id="highlightsList" class="scroll-list empty-note">Cluster representatives selected via MMR &amp; SATN attention appear here.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Knowledge Graph & Structured Extraction -->
+      <div id="tabKnowledge" class="result-pane">
+        <div class="card graph-card">
+          <div class="card-header">
+            <h2>Interactive Knowledge Graph</h2>
+            <span class="hint">Hover nodes for full labels &bull; Hover edges for relations</span>
+          </div>
+          <svg id="kgSvg" viewBox="0 0 800 360"></svg>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3>Named Entities (<span id="entityCount">0</span>)</h3>
+            <div id="entitiesContainer" class="tag-cloud empty-note">No entities extracted yet.</div>
+          </div>
+          <div class="card">
+            <h3>Key Phrases &amp; Concepts</h3>
+            <div id="phrasesContainer" class="tag-cloud empty-note">No key phrases extracted yet.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Semantic Relationships (Subject &rarr; Relation &rarr; Object)</h3>
+          <div class="table-wrap">
+            <table id="triplesTable">
+              <thead>
+                <tr>
+                  <th>Subject</th>
+                  <th>Relation</th>
+                  <th>Object</th>
+                  <th>Confidence</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="4" class="empty-note">Run extraction to populate structured triples.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: QA & Retrieval -->
+      <div id="tabQa" class="result-pane">
+        <div class="card">
+          <h2>Downstream Question Answering &amp; Information Retrieval</h2>
+          <p class="hint">Query the extracted knowledge triples and evidence passages produced for the active document.</p>
+          <div class="qa-bar">
+            <input type="text" id="qaInput" placeholder="Ask a question about the processed document..." />
+            <button id="qaBtn" class="primary-btn compact">Search Knowledge</button>
+          </div>
+          <div id="qaSuggestions" class="preset-bar" style="margin-bottom: 12px;"></div>
+          <div id="qaResults" class="qa-results empty-note">Process a document first, then ask a question here.</div>
+        </div>
+      </div>
+
+      <!-- Tab 4: Benchmarks -->
+      <div id="tabBenchmark" class="result-pane">
+        <div class="card">
+          <div class="card-header">
+            <h2>SATN Benchmark Evaluation (CNN/DailyMail, XSum &amp; Gigaword)</h2>
+            <div class="header-actions">
+              <select id="benchDatasetFilter" aria-label="Filter benchmark dataset">
+                <option value="per_dataset" selected>CNN/DailyMail, XSum &amp; Gigaword</option>
+                <option value="CNN/DailyMail">CNN/DailyMail Only</option>
+                <option value="XSum">XSum Only</option>
+                <option value="Gigaword">Gigaword Only</option>
+                <option value="macro">Macro Average</option>
+              </select>
+              <button id="runBenchmarkBtn" class="primary-btn compact">Run Evaluation Report</button>
+            </div>
+          </div>
+          <p class="hint" id="benchmarkSourceHint">Click "Run Evaluation Report" to display comparative evaluation across CNN/DailyMail, XSum &amp; Gigaword.</p>
+          <div class="table-wrap">
+            <table id="benchmarkTable">
+              <thead>
+                <tr>
+                  <th>Dataset</th>
+                  <th>Model</th>
+                  <th>ROUGE-1</th>
+                  <th>ROUGE-L</th>
+                  <th>BERTScore / Sem</th>
+                  <th>Fact Consistency</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="6" class="empty-note">Click "Run Evaluation Report" to load benchmark comparison.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

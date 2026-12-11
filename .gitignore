@@ -1,0 +1,27 @@
+# Python & Virtual Environment
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS & Editor
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Runtime Uploads & Temporary Caches
+data/uploads/*
+!data/uploads/.gitkeep
+data/cache/*
+!data/cache/.gitkeep
+
+# Local Secrets
+.env
+.env.*
