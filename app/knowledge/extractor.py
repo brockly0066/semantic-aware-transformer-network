@@ -9,12 +9,21 @@ from dataclasses import dataclass, field
 from app.satn.features import STOPWORDS, split_sentences
 
 
-# Entity extraction patterns (preserving hyphenated compound modifiers like low-Earth-orbit)
+MONTH_NAMES = frozenset(
+    {
+        "january", "february", "march", "april", "may", "june",
+        "july", "august", "september", "october", "november", "december",
+        "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+    }
+)
+TITLE_PREFIX_RE = r"(?:(?:Dr|Prof|Mr|Mrs|Ms)\.\s+)?"
+
+# Entity extraction patterns (preserving hyphenated compound modifiers & multi-word PROPN spans)
 HYPHEN_COMPOUND_RE = re.compile(
     r"\b(?:[a-z]{2,15}-){1,3}[A-Z][A-Za-z0-9]*(?:\s+[a-z][a-zA-Z0-9-]{2,}){0,2}\b"
 )
 MULTI_CAP_ENTITY_RE = re.compile(
-    r"\b(?:[A-Z][A-Za-z0-9'-]+(?:\s+(?:of|for|and|in|the|on)\s+)?){1,4}[A-Z][A-Za-z0-9'-]+\b"
+    rf"\b{TITLE_PREFIX_RE}[A-Z][A-Za-z0-9'-]+(?:\s+(?:(?:of|for|the)\s+)?[A-Z][A-Za-z0-9'-]+){{1,4}}\b"
 )
 SINGLE_CAP_RE = re.compile(r"(?<!^)(?<![.!?]\s)\b[A-Z][A-Za-z0-9-]{2,}\b")
 ACRONYM_RE = re.compile(r"\b[A-Z]{2,10}(?:-\d+)?\b")
@@ -23,37 +32,41 @@ MONEY_PCT_RE = re.compile(
     flags=re.IGNORECASE,
 )
 METRIC_SPAN_RE = re.compile(
-    r"\b\d+(?:[.,]\d+)?\s+(?:metric\s+tons?|kilobits\s+per\s+second|kbps|minutes?|hours?|hectares?|kilometers?|watts?|scans?)\b",
+    r"\b\d+(?:[.,]\d+)?\s+(?:metric\s+tons?|kilobits\s+per\s+second|kbps|gigawatts?|megawatts?|gw|mw|minutes?|hours?|hectares?|kilometers?|watts?|scans?)\b",
     flags=re.IGNORECASE,
 )
 YEAR_DATE_RE = re.compile(
     r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|"
     r"Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+\d{4}\b|"
+    r"\bQ[1-4]\s+(?:19|20)\d{2}\b|"
     r"\b(?:19|20)\d{2}\b"
 )
 
-# Syntactic SVO & relation patterns protecting decimals (1.4) and supporting multi-word NPs
+# Syntactic SVO & relation patterns anchored on finite verbs (avoiding prenominal adjectives)
 RELATION_RE = re.compile(
     r"(?P<subj>\b(?:"
-    r"(?:[A-Z][a-z]+\s+){1,3}(?:in|across|of)\s+[A-Z][A-Za-z0-9\-]+|"
+    r"(?:[A-Z][A-Za-z0-9\-]+(?:\s+[a-z\-]+){0,3}\s+(?:across|in|of|for|at)\s+(?:the\s+)?[A-Z][A-Za-z0-9\-]+(?:\s+(?:and|&)\s+(?:the\s+)?[A-Z][A-Za-z0-9\-]+){0,2})|"
+    r"(?:(?:Dr|Prof|Mr|Mrs|Ms)\.\s+)?(?:[A-Z][A-Za-z0-9\-]+\s+){1,3}(?:at|in|of|from)\s+(?:the\s+)?(?:[A-Z][A-Za-z0-9\-]+\s*){1,4}|"
+    r"(?:[A-Z][a-z\-]+\s+){1,3}(?:installations?|facilities|plants?|stations?|grids?|turbines?|batter(?:y|ies)|sensors?|protocols?|projects?|initiatives?)|"
     r"(?:[a-z]+\s+){0,2}(?:researchers|planners|agencies|engineers|clinicians|auditors)\s+(?:in|across|at)\s+(?:the\s+)?[A-Z][A-Za-z0-9\-]+|"
-    r"(?:[Tt]he|[Aa]n?)\s+(?:[A-Za-z0-9()\-/]+\s+){0,3}[A-Za-z0-9()\-/]+|"
-    r"[A-Z][A-Za-z0-9()\-/]*(?:\s+(?:and|of|for)\s+[A-Z][A-Za-z0-9()\-/]*|\s+[A-Za-z0-9()\-/]+){0,4}|"
-    r"(?:engineers|researchers|clinicians|models?|systems?|networks?|frameworks?|algorithms?|platforms?|controllers?|deployments?)"
+    r"(?:[Tt]he|[Aa]n?)\s+(?:[A-Za-z0-9()\-/]+\s+){0,4}[A-Za-z0-9()\-/]+|"
+    r"(?:(?:Dr|Prof|Mr|Mrs|Ms)\.\s+)?[A-Z][A-Za-z0-9()\-/]*(?:\s+(?:of|for)\s+[A-Z][A-Za-z0-9()\-/]*|\s+[A-Za-z0-9()\-/]+){0,4}|"
+    r"(?:engineers|researchers|clinicians|models?|systems?|networks?|frameworks?|algorithms?|platforms?|controllers?|deployments?|installations?)"
     r"))\s+"
     r"(?:have\s+|has\s+|had\s+|successfully\s+|repeatedly\s+|also\s+)?"
     r"(?P<rel>"
     r"is\s+(?:a|an|the)\s+[a-z\-]+(?:\s+[a-z\-]+){0,2}|"
+    r"partnered\s+with|collaborated\s+with|upgraded|reached|exceeded|surpassed|installed|allocated|expanded|connected|recorded|reported|invested|supplied|delivered|stabilized|funded|operated|"
     r"launched|piloted\s+by|deployed|introduced|created|developed|built|transformed|demonstrated|sustained|"
     r"detected|detects?|contained|contain|boosting|reducing|producing|equipped\s+with|"
-    r"proposes?|uses?|ingests?|employs?|utilizes?|integrates?|combines?|combined|enhances?|improves?|"
+    r"proposes?|uses?|ingests?|employs?|utilizes?|integrates?|combines?|enhances?|improves?|"
     r"reduces?|reduced|cuts?|cutting|lowers?|saving|minimizes?|prevents?|isolates?|preserved|"
     r"extracts?|identifies?|evaluates?|outperforms?|knocked\s+out|triggered|replaced|"
     r"supports?|enables?|enabled|generates?|achieves?|achieved|demonstrates?|requires?|contains?|"
     r"causes?|treats?|diagnoses?|regulates?|governs?|monitors?|manages?|"
     r"depends\s+on|leads\s+to|focuses\s+on|consists\s+of|relies\s+on|trained\s+on|based\s+on|paired\s+with"
     r")\s+"
-    r"(?P<obj>[A-Za-z0-9$][A-Za-z0-9$()\-/%.]*(?:\s+[A-Za-z0-9$()\-/%.]+){0,9})(?=\.(?!\d)|[,;:\n]|$|\s+(?:using|equipped|capable|without|before|while|reducing|boosting|saving)\b)"
+    r"(?P<obj>[A-Za-z0-9$][A-Za-z0-9$()\-/%.]*(?:\s+[A-Za-z0-9$()\-/%.]+){0,9})(?=\.(?!\d)|[,;:\n]|$|\s+(?:to\s+[a-z]{2,}|using|equipped|capable|without|before|while|reducing|boosting|saving)\b)"
 )
 
 # Prevent standalone action verbs from leaking into entity/node lists
@@ -92,8 +105,9 @@ DOMAIN_CONCEPTS: dict[str, set[str]] = {
     },
 }
 
-ORG_HINTS = ("university", "institute", "inc", "corp", "ltd", "llc", "lab", "department", "ministry", "bank", "agency", "association", "hospital", "foundation", "aiims", "iit")
-LOC_HINTS = ("city", "state", "india", "usa", "united states", "europe", "london", "tirupati", "new york", "california", "asia", "china", "uk", "rotterdam", "zurich", "mediterranean")
+ORG_HINTS = ("university", "institute", "inc", "corp", "ltd", "llc", "lab", "department", "ministry", "bank", "agency", "association", "hospital", "foundation", "initiative", "consortium", "energy", "grid", "aiims", "iit")
+LOC_HINTS = ("city", "state", "india", "usa", "united states", "europe", "london", "tirupati", "new york", "california", "asia", "china", "uk", "rotterdam", "zurich", "mediterranean", "germany", "netherlands")
+PERSON_TITLES = ("dr.", "prof.", "mr.", "mrs.", "ms.")
 
 
 @dataclass
@@ -133,6 +147,10 @@ class StreamingKnowledgeExtractor:
     @staticmethod
     def _classify_entity(ent: str) -> str:
         low = ent.lower()
+        if any(low.startswith(t) for t in PERSON_TITLES):
+            return "PERSON"
+        if low in MONTH_NAMES:
+            return "DATE"
         if any(h in low for h in ORG_HINTS):
             return "ORG"
         if any(h in low for h in LOC_HINTS):
@@ -140,8 +158,8 @@ class StreamingKnowledgeExtractor:
         if ent.isupper() and 2 <= len(ent) <= 10:
             return "ACRONYM"
         if len(ent.split()) >= 2:
-            return "ENTITY"
-        return "PROPER_NOUN"
+            return "ORG"
+        return "PROPN"
 
     @staticmethod
     def _clean_span(span: str) -> str:
@@ -195,15 +213,20 @@ class StreamingKnowledgeExtractor:
 
         for m in MULTI_CAP_ENTITY_RE.findall(text):
             ent = self._clean_span(m)
+            toks_low = [t.lower() for t in ent.split()]
+            if any(t in MONTH_NAMES for t in toks_low):
+                continue
             if 2 <= len(ent) <= 55 and ent.lower() not in STOPWORDS and ent.lower() not in VERB_BLOCKLIST:
                 self._entity_counts[(ent, self._classify_entity(ent))] += weight
 
         for m in SINGLE_CAP_RE.findall(text):
             ent = self._clean_span(m)
+            el = ent.lower()
             if (
                 3 <= len(ent) <= 35
-                and ent.lower() not in STOPWORDS
-                and ent.lower() not in VERB_BLOCKLIST
+                and el not in STOPWORDS
+                and el not in VERB_BLOCKLIST
+                and el not in MONTH_NAMES
                 and not ent.startswith("Earth-")
             ):
                 self._entity_counts[(ent, self._classify_entity(ent))] += weight
@@ -234,12 +257,19 @@ class StreamingKnowledgeExtractor:
             for clause in re.split(r"[,;]\s*", sent):
                 for match in RELATION_RE.finditer(clause):
                     subj = self._clean_span(match.group("subj"))
-                    subj = re.sub(r"\s+(?:to|in|on|for|with|and|by|of|from)\s*$", "", subj, flags=re.IGNORECASE).strip()
+                    subj = re.sub(
+                        r"\s+(?:to|in|on|for|with|and|by|of|from|a|an|the)\s*$",
+                        "",
+                        subj,
+                        flags=re.IGNORECASE,
+                    ).strip()
                     rel = re.sub(r"\s+", "_", match.group("rel").strip().lower())
                     obj = self._clean_span(match.group("obj"))
                     obj = re.sub(r"\s+(?:to|and|with|while|when|as)$", "", obj, flags=re.IGNORECASE).strip()
+                    if re.search(r"\b(?:reached|installed|allocated|built|deployed)\b", subj, flags=re.IGNORECASE):
+                        continue
                     if (
-                        2 <= len(subj) <= 55
+                        2 <= len(subj) <= 75
                         and 2 <= len(obj) <= 75
                         and subj.lower() != obj.lower()
                         and subj.lower() not in STOPWORDS
@@ -264,7 +294,7 @@ class StreamingKnowledgeExtractor:
         return label[:cut].rstrip(" ,;-") + "..."
 
     def build_result(self) -> KnowledgeExtractionResult:
-        # Deduplicate case variants and drop substrings of longer compound entities
+        # Deduplicate case variants and drop single-word tokens subsumed by full multi-word PROPN entities
         merged_entities: dict[str, tuple[str, str, int]] = {}
         for (ent, etype), cnt in self._entity_counts.most_common(self.max_entities * 3):
             kl = ent.lower()
@@ -276,7 +306,19 @@ class StreamingKnowledgeExtractor:
             else:
                 merged_entities[kl] = (ent, etype, cnt)
 
-        top_entities = sorted(merged_entities.values(), key=lambda x: -x[2])[: self.max_entities]
+        multi_word_tokens: set[str] = set()
+        for ent, etype, _ in merged_entities.values():
+            if len(ent.split()) >= 2 and etype in ("ORG", "LOC", "PERSON", "ENTITY"):
+                for t in ent.lower().split():
+                    if t not in STOPWORDS:
+                        multi_word_tokens.add(t)
+
+        filtered_entities = [
+            (ent, etype, cnt)
+            for ent, etype, cnt in merged_entities.values()
+            if not (len(ent.split()) == 1 and etype in ("PROPN", "ORG", "LOC") and ent.lower() in multi_word_tokens)
+        ]
+        top_entities = sorted(filtered_entities, key=lambda x: (-x[2], -len(x[0])))[: self.max_entities]
         entities_out = [
             {"text": ent, "type": etype, "mentions": cnt} for ent, etype, cnt in top_entities
         ]
@@ -352,10 +394,14 @@ class StreamingKnowledgeExtractor:
                     }
                 )
 
-        # Add top entities not already covered
+        # Add top salient entities not already subsumed, linking them to co-occurring triples so KG stays connected
+        existing_lower = [k.lower() for k in node_map]
         for e in entities_out[:14]:
             nid = str(e["text"])
-            if nid.lower() in VERB_BLOCKLIST:
+            nl = nid.lower()
+            if nl in VERB_BLOCKLIST:
+                continue
+            if any(nl == ex or (len(nid.split()) == 1 and nl in ex.split()) for ex in existing_lower):
                 continue
             if nid not in node_map and len(node_map) < 28:
                 node_map[nid] = {
@@ -365,6 +411,20 @@ class StreamingKnowledgeExtractor:
                     "group": e["type"],
                     "weight": e["mentions"],
                 }
+                existing_lower.append(nl)
+                for t in triples_out[:12]:
+                    ev = str(t.get("evidence", "")).lower()
+                    src_n = str(t["subject"])
+                    if nl in ev and src_n in node_map and src_n != nid:
+                        edges_out.append(
+                            {
+                                "source": src_n,
+                                "target": nid,
+                                "relation": "mentions",
+                                "weight": 1,
+                            }
+                        )
+                        break
 
         if not edges_out and len(node_map) >= 2:
             nodes_list = list(node_map.values())

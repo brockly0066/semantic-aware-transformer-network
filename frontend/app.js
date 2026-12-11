@@ -478,6 +478,8 @@ function renderKnowledgeGraph(kg) {
   const palette = {
     ORG: "#38bdf8",
     LOC: "#34d399",
+    PERSON: "#c084fc",
+    PROPN: "#60a5fa",
     SUBJECT: "#818cf8",
     OBJECT: "#f472b6",
     METRIC: "#fbbf24",

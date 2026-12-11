@@ -399,20 +399,23 @@ class AbstractiveSummarizerEngine:
         # Previously anything <=45 words was returned verbatim, giving 100% copy overlap.
         if word_count < 12:
             return cleaned
-        is_short_input = word_count <= 60
+        is_short_input = word_count <= 60 and target_min_words <= 22
 
         if self.ensure_decoder_loaded(use_neural_decoder=use_neural_decoder, model_name=model_name):
             try:
                 if is_short_input:
-                    # Headline-style compression: output clearly shorter than the input
+                    # Headline-style compression for short/single-sentence inputs
                     min_toks = max(6, int(word_count * 0.25))
                     max_toks = max(min_toks + 8, int(word_count * 0.65))
                     num_beams = max(num_beams, 4)
                 else:
-                    # Dynamic token budget scaling (~32-45% of input words in BPE tokens) for multi-paragraph coverage
+                    # Dynamic token budget scaling bounded cleanly to preserve multi-paragraph facts
                     scaled_min = max(target_min_words, int(word_count * 0.34))
-                    min_toks = max(24, min(scaled_min, int(word_count * 0.72)))
-                    max_toks = max(min_toks + 36, min(max(target_max_words + 40, int(word_count * 0.65)), int(word_count * 1.15)))
+                    min_toks = max(18, min(scaled_min, int(word_count * 0.72)))
+                    max_toks = max(
+                        min_toks + 36,
+                        min(max(target_max_words + 60, int(word_count * 0.65)), int(word_count * 1.15)),
+                    )
                 return self._generate_with_transformer(
                     cleaned,
                     min_len=min_toks,
@@ -518,6 +521,17 @@ class AbstractiveSummarizerEngine:
             cleaned,
             flags=re.IGNORECASE,
         )
+        cleaned = re.sub(
+            r"\b(combined|total|allocated|installed|peak|annual|daily|average|grid|solar|wind|battery|storage|power|energy|water|carbon|thermal|coastal|regional|national|global)"
+            r"(capacity|output|demand|supply|load|consumption|generation|efficiency|latency|throughput|accuracy|precision|recall|bandwidth|threshold|coverage|reduction|production|losses|emissions)\b",
+            r"\1 \2",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
+        # Clean double punctuation artifacts such as ",." or ";." or ".,"
+        cleaned = re.sub(r"[,;:]+\s*\.", ".", cleaned)
+        cleaned = re.sub(r"\.\s*,", ".", cleaned)
+        cleaned = re.sub(r"(?<!\.)\.{2}(?!\.)", ".", cleaned)
         # Restore leading article on bare collective/team nouns at sentence start
         cleaned = re.sub(
             r"(^|[.!?]\s+)(Engineering team|Research team|Clinical team|Audit team|Development team)\b",
@@ -536,13 +550,25 @@ class AbstractiveSummarizerEngine:
         cleaned = re.sub(r"\b([A-Za-z0-9\-]+)\s+\1\b", r"\1", cleaned, flags=re.IGNORECASE)
         if not cleaned:
             return ""
-        # Trim back to final complete sentence boundary (., !, or ?) so generation never cuts mid-thought
+        # Trim back to final complete sentence boundary (protecting decimals like 4.2 or 37.76)
+        sent_ends = [m.start() for m in re.finditer(r"[.!?](?!\d)(?=\s|$|[\"')])", cleaned)]
         if cleaned[-1] not in ".!?\"')":
-            last_end = max(cleaned.rfind("."), cleaned.rfind("!"), cleaned.rfind("?"))
-            if last_end >= max(20, int(len(cleaned) * 0.35)):
-                cleaned = cleaned[: last_end + 1].strip()
+            valid = [pos for pos in sent_ends if pos >= max(20, int(len(cleaned) * 0.35))]
+            if valid:
+                cleaned = cleaned[: valid[-1] + 1].strip()
             else:
                 cleaned = cleaned.rstrip(",;:- ") + "."
+            sent_ends = [m.start() for m in re.finditer(r"[.!?](?!\d)(?=\s|$|[\"')])", cleaned)]
+
+        # Drop incomplete trailing fragments like "...allocated 4." when a preceding complete sentence exists
+        if len(sent_ends) >= 2:
+            prev_end = sent_ends[-2]
+            tail_sent = cleaned[prev_end + 1 :].strip()
+            if (
+                re.search(r"\b(?:allocated|including|between|around|nearly|about|up to|at|for|of|with|by)\s+\d{1,3}\.?$", tail_sent, flags=re.IGNORECASE)
+                or len(tail_sent.split()) <= 2
+            ):
+                cleaned = cleaned[: prev_end + 1].strip()
         return cleaned
 
     @torch.no_grad()
